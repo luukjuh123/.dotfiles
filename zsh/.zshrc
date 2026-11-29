@@ -83,6 +83,9 @@ alias m8='microk8s'
 alias kx='kubectx'
 alias kn='kubens'
 
+# Completion system; `compdef` below does not exist without it.
+autoload -Uz compinit && compinit
+
 # kubectl + helm completion (loaded lazily; safe if the binaries are absent)
 if command -v kubectl >/dev/null 2>&1; then
   source <(kubectl completion zsh)
