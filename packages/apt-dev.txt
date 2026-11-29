@@ -1,0 +1,26 @@
+# Development machine (setup.sh dev), on top of apt-core.txt.
+openssh-server
+gh
+docker.io
+docker-compose-v2
+
+# build headers
+pkg-config
+libssl-dev
+libffi-dev
+libpcap-dev
+libwayland-dev
+libxcb1-dev
+libxkbcommon-dev
+libxkbcommon-x11-dev
+
+# languages and media
+python3
+python3-dev
+python3-pip
+python3-venv
+sqlite3
+ffmpeg
+
+# adds the PostgreSQL apt repository (see shell/dev-setup.sh)
+postgresql-common

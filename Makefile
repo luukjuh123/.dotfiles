@@ -1,25 +1,26 @@
-.PHONY: help install k8s node all link clean
+.PHONY: help install dev universe k8s node all check test link
 
 help:
-	@echo 'Dotfiles install targets:'
-	@echo '  make install   - core: zsh, p10k, symlinks, fonts, apt deps'
-	@echo '  make k8s       - kubernetes client toolchain (kubectl, helm, kubectx, k9s, krew)'
+	@echo 'Dotfiles targets:'
+	@echo '  make install   - core: zsh, p10k, symlinks, fonts, apt basics, Claude CLI'
+	@echo '  make dev       - core + development toolchain (docker, node, uv, rust, ...)'
+	@echo '  make universe  - clone ~/universe and its galaxies (after dev + gh auth login)'
+	@echo '  make k8s       - core + kubernetes client toolchain (kubectl, helm, kubectx, k9s, krew)'
 	@echo '  make node      - tailscale + join this VM to a k3s cluster as an agent'
 	@echo '                   (needs TS_AUTHKEY, K3S_URL, K3S_TOKEN env vars — see readme.md)'
-	@echo '  make all       - install + k8s'
+	@echo '  make all       - core + dev + k8s'
+	@echo '  make check     - verify core + dev, changes nothing'
+	@echo '  make test      - run the installer on a fresh Ubuntu container (needs docker)'
 	@echo '  make link      - only refresh dotfile symlinks (no apt)'
 
 install:
-	bash ./shell/install.sh
+	bash ./setup.sh core
 
-k8s:
-	bash ./shell/k8s-setup.sh
+dev universe k8s node all check:
+	bash ./setup.sh $@
 
-node:
-	bash ./shell/tailscale-setup.sh
-	bash ./shell/k3s-agent-setup.sh
-
-all: install k8s
+test:
+	bash ./test/container.sh
 
 link:
 	@ln -sfn $(CURDIR)/zsh/.zshrc    $$HOME/.zshrc
