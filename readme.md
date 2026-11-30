@@ -1,21 +1,63 @@
 # .dotfiles
 
-Personal dotfiles for a portable zsh + Powerlevel10k + Kubernetes setup.
-Works on Ubuntu/Debian (WSL, bare VMs, cloud VMs).
+Personal dotfiles and machine setup: zsh + Powerlevel10k, Claude Code, a
+development toolchain and Kubernetes tools. Ubuntu/Debian (WSL, bare VMs,
+cloud VMs); tested on Ubuntu 26.04.
 
-## Bootstrap a fresh machine
+This repository is **public**: never commit secrets.
+
+## Rebuild a development VM from nothing
+
+On a fresh Ubuntu install, as a normal user with sudo:
 
 ```bash
+sudo apt-get update && sudo apt-get install -y git
 git clone https://github.com/luukjuh123/.dotfiles.git ~/.dotfiles
-
-# Core: zsh, p10k, symlinks, fonts, base apt deps
-bash ~/.dotfiles/setup.sh
-
-# Or: core + Kubernetes toolchain in one go
-bash ~/.dotfiles/setup.sh all
+bash ~/.dotfiles/setup.sh dev
 ```
 
-Then start a new shell (or `exec zsh`).
+Log out and in, then do the sign-ins (they cannot be scripted safely):
+
+```bash
+gh auth login            # choose SSH and let it upload a key
+ssh -T git@github.com    # accept GitHub's host key
+git config --global user.name  "Your Name"
+git config --global user.email "you@example.com"
+claude                   # sign in
+sudo tailscale up
+```
+
+Restore the workspace, then verify:
+
+```bash
+bash ~/.dotfiles/setup.sh universe
+bash ~/.dotfiles/setup.sh check
+```
+
+Copy back by hand whatever is deliberately not in git: `.env` files, API tokens
+(such as `~/.config/omnigraph/omnigraph.env`), database contents and
+`~/.claude` memory. Git restores only what was pushed.
+
+## Targets
+
+| `setup.sh <target>` | What it installs |
+|---------------------|------------------|
+| `core` (default)    | apt basics, zsh as login shell, Powerlevel10k, dotfile links, JetBrains Mono, Claude Code |
+| `dev`               | core + dev apt packages, Docker, PostgreSQL, Node (nvm) + pnpm, uv, Rust, Tailscale |
+| `universe`          | clones `~/universe` and every galaxy in its repo map, installs its quality tools |
+| `k8s`               | core + kubectl, helm, kubectx/kubens, k9s, krew |
+| `all`               | core + dev + k8s |
+| `node`              | core + Tailscale + k3s agent |
+| `check [core dev k8s]` | verifies the machine; changes nothing |
+
+Packages are listed one per line in `packages/`, versions are pinned in
+`versions.env`. After changing either, prove a fresh machine still installs:
+
+```bash
+make test                # runs dev + k8s twice in a clean Ubuntu container
+```
+
+Then start a new shell (or `exec zsh`) to pick up shell changes.
 
 ## Adding a new VM to the k3s cluster (over Tailscale)
 
@@ -75,6 +117,12 @@ and restarted) so all inter-pod traffic rides the tailnet.
 | `zsh/.zshrc`        | The zshrc that gets symlinked to `~/.zshrc` |
 | `zsh/.p10k.zsh`     | Powerlevel10k config (Pure style, hostname always visible) |
 | `shell/install.sh`  | Core bootstrap — idempotent, safe to re-run |
+| `shell/dev-setup.sh` | Development toolchain |
+| `shell/universe-setup.sh` | Restore the `~/universe` workspace |
+| `shell/check.sh`    | Verify an installed machine |
+| `packages/`         | apt package lists |
+| `versions.env`      | Pinned tool versions |
+| `test/container.sh` | Fresh-machine installer test |
 | `shell/k8s-setup.sh`| kubectl + helm + kubectx + kubens + k9s + krew (client toolchain) |
 | `shell/tailscale-setup.sh` | Install Tailscale and join the tailnet (`TS_AUTHKEY`) |
 | `shell/k3s-agent-setup.sh` | Join this VM to an existing k3s cluster as an agent (`K3S_URL`, `K3S_TOKEN`) |

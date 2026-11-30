@@ -49,10 +49,10 @@ install_helm() {
   fi
   log "Installing helm"
   require_sudo
-  curl -fsSL https://baltocdn.com/helm/signing.asc \
+  curl -fsSL https://packages.buildkite.com/helm-linux/helm-debian/gpgkey \
     | sudo gpg --dearmor --yes -o /usr/share/keyrings/helm.gpg
   sudo chmod 644 /usr/share/keyrings/helm.gpg
-  echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/helm.gpg] https://baltocdn.com/helm/stable/debian/ all main" \
+  echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/helm.gpg] https://packages.buildkite.com/helm-linux/helm-debian/any/ any main" \
     | sudo tee /etc/apt/sources.list.d/helm-stable-debian.list >/dev/null
   sudo apt-get update -y
   sudo apt-get install -y helm
@@ -73,7 +73,7 @@ install_kubectx() {
   require_sudo
   local tmp
   tmp="$(mktemp -d)"
-  trap 'rm -rf "$tmp"' RETURN
+  trap 'rm -rf "$tmp"; trap - RETURN' RETURN
   local arch
   case "$(uname -m)" in
     x86_64) arch=x86_64 ;;
@@ -102,7 +102,7 @@ install_k9s() {
   log "Installing k9s"
   local tmp
   tmp="$(mktemp -d)"
-  trap 'rm -rf "$tmp"' RETURN
+  trap 'rm -rf "$tmp"; trap - RETURN' RETURN
   local arch
   case "$(uname -m)" in
     x86_64) arch=amd64 ;;
@@ -128,7 +128,7 @@ install_krew() {
   log "Installing krew"
   local tmp
   tmp="$(mktemp -d)"
-  trap 'rm -rf "$tmp"' RETURN
+  trap 'rm -rf "$tmp"; trap - RETURN' RETURN
   local arch
   case "$(uname -m)" in
     x86_64) arch=amd64 ;;

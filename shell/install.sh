@@ -3,68 +3,81 @@
 #
 #   bash ~/.dotfiles/shell/install.sh
 #
-# Idempotent: safe to re-run. Each step skips if its target is already
-# present. After this finishes, run shell/k8s-setup.sh for kubectl/helm/etc.
+# zsh, powerlevel10k, dotfile links, base apt packages and the Claude CLI.
+# Idempotent: safe to re-run. Development toolchains: shell/dev-setup.sh.
 
 set -euo pipefail
 
-DOTFILES="${DOTFILES:-$HOME/.dotfiles}"
+# shellcheck source=lib.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+
 P10K_DIR="$HOME/.powerlevel10k"
-
-log()  { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
-warn() { printf '\033[1;33m!!\033[0m %s\n' "$*" >&2; }
-
-require_sudo() {
-  if ! sudo -n true 2>/dev/null; then
-    log "Caching sudo credentials..."
-    sudo -v
-  fi
-}
+P10K_REPO=https://github.com/romkatv/powerlevel10k.git
 
 # ---------------------------------------------------------------------------
 # apt update + core packages
 # ---------------------------------------------------------------------------
 install_core_packages() {
   log "Installing core apt packages"
-  require_sudo
-  sudo apt-get update -y
-  sudo apt-get install -y \
-    zsh git curl wget gpg ca-certificates \
-    jq unzip tar \
-    ripgrep fzf \
-    neovim \
-    build-essential \
-    apt-transport-https lsb-release
+  apt_update
+  apt_install_list "$DOTFILES/packages/apt-core.txt"
+  # Debian names the binary fdfind.
+  mkdir -p "$HOME/.local/bin"
+  ln -sfn /usr/bin/fdfind "$HOME/.local/bin/fd"
 }
 
 # ---------------------------------------------------------------------------
 # zsh as default shell
 # ---------------------------------------------------------------------------
 set_zsh_default() {
-  if [[ "$SHELL" == *"/zsh" ]]; then
+  local user zsh_bin
+  user="$(id -un)"
+  zsh_bin="$(command -v zsh)"
+  if [[ "$(getent passwd "$user" | cut -d: -f7)" == */zsh ]]; then
     log "zsh is already the default shell"
     return
   fi
-  log "Changing default shell to zsh for $USER"
-  local zsh_bin
-  zsh_bin="$(command -v zsh)"
+  log "Changing default shell to zsh for $user"
   if ! grep -qx "$zsh_bin" /etc/shells; then
-    echo "$zsh_bin" | sudo tee -a /etc/shells >/dev/null
+    echo "$zsh_bin" | as_root tee -a /etc/shells >/dev/null
   fi
-  sudo chsh -s "$zsh_bin" "$USER"
+  as_root chsh -s "$zsh_bin" "$user"
 }
 
 # ---------------------------------------------------------------------------
-# powerlevel10k
+# powerlevel10k, pinned to P10K_COMMIT
 # ---------------------------------------------------------------------------
 install_p10k() {
-  if [[ -d "$P10K_DIR/.git" ]]; then
-    log "Updating powerlevel10k at $P10K_DIR"
-    git -C "$P10K_DIR" pull --ff-only
+  [[ -d "$P10K_DIR/.git" ]] || git -c init.defaultBranch=main init -q "$P10K_DIR"
+  if [[ "$(git -C "$P10K_DIR" rev-parse -q --verify HEAD || true)" != "$P10K_COMMIT" ]]; then
+    log "Checking out powerlevel10k ${P10K_COMMIT:0:12} in $P10K_DIR"
+    git -C "$P10K_DIR" fetch -q --depth 1 "$P10K_REPO" "$P10K_COMMIT"
+    git -C "$P10K_DIR" checkout -q --detach "$P10K_COMMIT"
   else
-    log "Cloning powerlevel10k to $P10K_DIR"
-    git clone --depth=1 https://github.com/romkatv/powerlevel10k.git "$P10K_DIR"
+    log "powerlevel10k already at ${P10K_COMMIT:0:12}"
   fi
+  # Fetch the git status daemon now rather than on the first prompt.
+  "$P10K_DIR/gitstatus/install" >/dev/null \
+    || warn "gitstatusd download failed; powerlevel10k retries on the first prompt"
+}
+
+# ---------------------------------------------------------------------------
+# Claude Code CLI (native installer, no Node needed, updates itself)
+# ---------------------------------------------------------------------------
+install_claude() {
+  if [[ -x "$HOME/.local/bin/claude" ]]; then
+    log "Claude Code already installed: $("$HOME/.local/bin/claude" --version)"
+    return
+  fi
+  log "Installing Claude Code ($CLAUDE_VERSION)"
+  run_installer https://claude.ai/install.sh bash "$CLAUDE_VERSION"
+}
+
+set_git_defaults() {
+  git config --global --get init.defaultBranch >/dev/null \
+    || git config --global init.defaultBranch main
+  git config --global --get user.email >/dev/null \
+    || warn "git identity not set: git config --global user.name ... && git config --global user.email ..."
 }
 
 # ---------------------------------------------------------------------------
@@ -78,7 +91,8 @@ link_dotfile() {
     [[ "$current" == "$src" ]] && return
   fi
   if [[ -e "$dst" && ! -L "$dst" ]]; then
-    local backup="${dst}.backup.$(date +%Y%m%d-%H%M%S)"
+    local backup
+    backup="${dst}.backup.$(date +%Y%m%d-%H%M%S)"
     warn "Backing up existing $dst -> $backup"
     mv "$dst" "$backup"
   fi
@@ -109,10 +123,9 @@ install_fonts() {
     return
   fi
   log "Installing JetBrains Mono"
-  require_sudo
-  sudo mkdir -p "$font_dir"
-  sudo unzip -o "$font_zip" -d "$font_dir" >/dev/null
-  sudo fc-cache -f >/dev/null 2>&1 || true
+  as_root mkdir -p "$font_dir"
+  as_root unzip -o "$font_zip" -d "$font_dir" >/dev/null
+  as_root fc-cache -f >/dev/null 2>&1 || warn "fc-cache failed"
 }
 
 # ---------------------------------------------------------------------------
@@ -148,19 +161,11 @@ main() {
   link_dotfiles
   install_fonts
   seed_machine_label
+  set_git_defaults
+  install_claude
   set_zsh_default
 
-  cat <<'EOF'
-
-  ╭─────────────────────────────────────────────────────────────────╮
-  │  Core setup done.                                                │
-  │                                                                  │
-  │  Next steps:                                                     │
-  │    1. Start a new shell or run:  exec zsh                        │
-  │    2. Install Kubernetes tools:  bash ~/.dotfiles/shell/k8s-setup.sh
-  │    3. Edit ~/.zshrc.local to set MACHINE_LABEL per machine.      │
-  ╰─────────────────────────────────────────────────────────────────╯
-EOF
+  log "Core setup done. Start a new shell (exec zsh), then run: claude"
 }
 
 main "$@"
